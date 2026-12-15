@@ -42,8 +42,11 @@ instance/
 *.swp
 *.swo
 *~
+.venv/
 
 # OS
 .DS_Store
 Thumbs.db
 
+# Cache
+.pytest_cache/
