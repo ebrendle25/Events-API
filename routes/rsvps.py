@@ -1,9 +1,15 @@
-from flask import Blueprint, request, jsonify
-from models import db, Event, RSVP, User
-from flask_jwt_extended import jwt_required, get_jwt_identity, get_jwt, verify_jwt_in_request
+from flask import Blueprint, jsonify, request
+from flask_jwt_extended import (
+    get_jwt,
+    get_jwt_identity,
+    verify_jwt_in_request,
+)
 from flask_jwt_extended.exceptions import NoAuthorizationError
 
-rsvps_bp = Blueprint('rsvps', __name__, url_prefix='/api/rsvps')
+from models import RSVP, Event, db
+
+rsvps_bp = Blueprint("rsvps", __name__, url_prefix="/api/rsvps")
+
 
 def get_current_user():
     """Helper function to get current user if authenticated"""
@@ -13,44 +19,45 @@ def get_current_user():
         if user_id_str:
             user_id = int(user_id_str)
             claims = get_jwt()
-            return user_id, claims.get('is_admin', False)
+            return user_id, claims.get("is_admin", False)
         return None, False
     except (NoAuthorizationError, RuntimeError, ValueError):
         return None, False
 
-@rsvps_bp.route('/event/<int:event_id>', methods=['POST'])
+
+@rsvps_bp.route("/event/<int:event_id>", methods=["POST"])
 def rsvp(event_id):
     """RSVP to an event with different access requirements"""
     event = Event.query.get_or_404(event_id)
     data = request.get_json() or {}
-    
+
     user_id, is_admin = get_current_user()
-    
+
     # Check if event requires authentication
     if not event.is_public and user_id is None:
-        return jsonify({'error': 'Authentication required for this event'}), 401
-    
+        return jsonify({"error": "Authentication required for this event"}), 401
+
     # Check if event requires admin
     if event.requires_admin:
         if user_id is None:
-            return jsonify({'error': 'Admin access required for this event'}), 401
+            return jsonify({"error": "Admin access required for this event"}), 401
         if not is_admin:
-            return jsonify({'error': 'Admin access required for this event'}), 403
-    
+            return jsonify({"error": "Admin access required for this event"}), 403
+
     # Check capacity if set
     if event.capacity is not None:
         current_attendees = len([r for r in event.rsvps if r.attending])
         if current_attendees >= event.capacity:
-            return jsonify({'error': 'Event is at full capacity'}), 400
-    
+            return jsonify({"error": "Event is at full capacity"}), 400
+
     # Check if user already RSVP'd
     existing_rsvp = None
     if user_id:
         existing_rsvp = RSVP.query.filter_by(event_id=event_id, user_id=user_id).first()
-    
+
     # Default to attending=True if not specified
-    attending = data.get('attending', True)
-    
+    attending = data.get("attending", True)
+
     if existing_rsvp:
         # Update existing RSVP
         existing_rsvp.attending = attending
@@ -58,31 +65,29 @@ def rsvp(event_id):
         return jsonify(existing_rsvp.to_dict()), 200
     else:
         # Create new RSVP
-        rsvp = RSVP(
-            event_id=event_id,
-            user_id=user_id,
-            attending=attending
-        )
+        rsvp = RSVP(event_id=event_id, user_id=user_id, attending=attending)
         db.session.add(rsvp)
         db.session.commit()
         return jsonify(rsvp.to_dict()), 201
 
-@rsvps_bp.route('/event/<int:event_id>', methods=['GET'])
+
+@rsvps_bp.route("/event/<int:event_id>", methods=["GET"])
 def get_rsvps(event_id):
     """Get all RSVPs for an event"""
     event = Event.query.get_or_404(event_id)
     rsvps = RSVP.query.filter_by(event_id=event_id).all()
-    
+
     attending_count = len([r for r in rsvps if r.attending])
     not_attending_count = len([r for r in rsvps if not r.attending])
-    
-    return jsonify({
-        'event': event.to_dict(),
-        'rsvps': [rsvp.to_dict() for rsvp in rsvps],
-        'stats': {
-            'attending': attending_count,
-            'not_attending': not_attending_count,
-            'total': len(rsvps)
-        }
-    }), 200
 
+    return jsonify(
+        {
+            "event": event.to_dict(),
+            "rsvps": [rsvp.to_dict() for rsvp in rsvps],
+            "stats": {
+                "attending": attending_count,
+                "not_attending": not_attending_count,
+                "total": len(rsvps),
+            },
+        }
+    ), 200

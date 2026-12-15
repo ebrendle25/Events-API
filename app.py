@@ -19,7 +19,7 @@ def create_app():
     # Initialize extensions
     db.init_app(app)
     CORS(app)
-    jwt = JWTManager(app)
+    JWTManager(app)
 
     # Swagger UI configuration
     SWAGGER_URL = "/apidocs"
